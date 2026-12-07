@@ -99,6 +99,7 @@ class ProductionSourceTests(unittest.TestCase):
             response = client.get("/api/servers/819/datasets")
             self.assertEqual(response.status_code, 503)
             self.assertEqual(response.get_json()["code"], "storage_unavailable")
+            self.assertEqual(response.get_json()["reason"], "StorageUnavailable")
             self.assertNotIn("private details", response.get_data(as_text=True))
         for path in ("/kvk.html", "/data/kvk-current.json"):
             with client.get(path) as response:

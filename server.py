@@ -51,9 +51,15 @@ def clear_vercel_request_headers(_error):
 @app.errorhandler(StorageUnavailable)
 def storage_unavailable(error):
     app.logger.error("Remote storage read failed", exc_info=error)
+    cause = error
+    while cause.__cause__ is not None:
+        cause = cause.__cause__
     return jsonify({
         "error": "Server data is temporarily unavailable. Please retry.",
         "code": "storage_unavailable",
+        # A class name helps identify SDK/auth failures without exposing tokens
+        # or raw service error messages to public clients.
+        "reason": type(cause).__name__,
     }), 503
 
 
