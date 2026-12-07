@@ -315,6 +315,7 @@ function renderSidebar(activePage, settings = {}) {
     { href: '/players.html', icon: 1, label: t('nav_rankings'), id: 'players' },
     { href: '/player.html', icon: 2, label: t('nav_player'), id: 'player' },
     { href: '/rewards.html', icon: 3, label: t('nav_rewards'), id: 'rewards' },
+    { href: '/kvk.html', icon: 0, label: t('nav_kvk'), id: 'kvk' },
     ...(settings.migration_page_visible ? [{ href: '/migration.html', icon: 4, label: t('nav_migration'), id: 'migration' }] : []),
     { href: '/settings.html', icon: 4, label: t('nav_settings'), id: 'settings' },
   ];

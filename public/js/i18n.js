@@ -2,6 +2,7 @@
 
 const I18N = {
   en: {
+    nav_kvk: 'KvK · Seed B',
     quit_players: 'Quit',
     rest_ticket_players: 'Rest ticket given',
     app_title: 'Call of Dragons',
@@ -201,6 +202,7 @@ const I18N = {
   },
 
   vi: {
+    nav_kvk: 'KvK · Hạng B',
     quit_players: 'Nghỉ game',
     rest_ticket_players: 'Đã tặng vé nghỉ ngơi',
     app_title: 'Call of Dragons',
@@ -393,6 +395,7 @@ const I18N = {
   },
 
   ko: {
+    nav_kvk: 'KvK · 시드 B',
     quit_players: '게임 종료',
     rest_ticket_players: '휴식권 지급',
     app_title: 'Call of Dragons',
