@@ -4,6 +4,7 @@ import asyncio
 import json
 
 from lib.blob_custom import enabled
+from lib.storage_errors import StorageUnavailable
 
 
 def _dataset_path(server_id: str, dataset_key: str) -> str:
@@ -22,8 +23,10 @@ async def _read_json(pathname: str) -> dict | None:
             result = await client.get(pathname, access="private", use_cache=False)
         except TypeError:
             result = await client.get(pathname, access="private")
-        if result is None or result.status_code != 200 or result.content is None:
+        if result is None or result.status_code == 404:
             return None
+        if result.status_code != 200 or result.content is None:
+            raise StorageUnavailable("Invalid dataset response from Vercel Blob.")
     return json.loads(result.content.decode("utf-8"))
 
 
@@ -54,8 +57,8 @@ def read_dataset(server_id: str, dataset_key: str) -> dict | None:
         return None
     try:
         return asyncio.run(_read_json(_dataset_path(server_id, dataset_key)))
-    except Exception:
-        return None
+    except Exception as exc:
+        raise StorageUnavailable("Could not read dataset from Vercel Blob.") from exc
 
 
 def write_dataset(server_id: str, dataset_key: str, data: dict) -> str:
@@ -85,8 +88,8 @@ def read_index(server_id: str) -> dict | None:
         return None
     try:
         return asyncio.run(_read_json(_index_path(server_id)))
-    except Exception:
-        return None
+    except Exception as exc:
+        raise StorageUnavailable("Could not read dataset index from Vercel Blob.") from exc
 
 
 def write_index(server_id: str, data: dict) -> None:

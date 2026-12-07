@@ -28,10 +28,20 @@ from lib.data_store import (
 )
 from lib.auth import login, logout, require_admin, is_valid_token, get_token_from_request
 from lib.excel_parser import parse_filename, read_excel
+from lib.storage_errors import StorageUnavailable
 
 app = Flask(__name__, static_folder="public", static_url_path="")
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
 CORS(app)
+
+
+@app.errorhandler(StorageUnavailable)
+def storage_unavailable(error):
+    app.logger.error("Remote storage read failed", exc_info=error)
+    return jsonify({
+        "error": "Server data is temporarily unavailable. Please retry.",
+        "code": "storage_unavailable",
+    }), 503
 
 
 @app.errorhandler(413)

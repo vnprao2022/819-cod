@@ -4,6 +4,7 @@ import asyncio
 import json
 
 from lib.blob_custom import enabled
+from lib.storage_errors import StorageUnavailable
 
 
 def _pathname(server_id: str) -> str:
@@ -20,8 +21,10 @@ async def _read(server_id: str) -> dict | None:
             )
         except TypeError:
             result = await client.get(_pathname(server_id), access="private")
-        if result is None or result.status_code != 200 or result.content is None:
+        if result is None or result.status_code == 404:
             return None
+        if result.status_code != 200 or result.content is None:
+            raise StorageUnavailable("Invalid migrated-player response from Vercel Blob.")
     return json.loads(result.content.decode("utf-8"))
 
 
@@ -45,8 +48,8 @@ def read_migrated(server_id: str) -> dict | None:
         return None
     try:
         return asyncio.run(_read(server_id))
-    except Exception:
-        return None
+    except Exception as exc:
+        raise StorageUnavailable("Could not read migrated players from Vercel Blob.") from exc
 
 
 def write_migrated(server_id: str, data: dict) -> bool:

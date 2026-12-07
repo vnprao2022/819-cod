@@ -161,8 +161,7 @@ def _list_local_datasets(server_id: str) -> list[dict]:
 def list_datasets(server_id: str) -> list[dict]:
     if is_vercel():
         remote_index = read_blob_dataset_index(server_id)
-        if remote_index is not None:
-            return sorted(remote_index.get("datasets", []), key=lambda item: item["key"])
+        return sorted((remote_index or {}).get("datasets", []), key=lambda item: item["key"])
     return _list_local_datasets(server_id)
 
 
@@ -171,9 +170,7 @@ def get_dataset(server_id: str, dataset_key: str) -> dict | None:
         remote = read_blob_dataset(server_id, dataset_key)
         if remote is not None:
             return _normalize_dataset(remote)
-        remote_index = read_blob_dataset_index(server_id)
-        if dataset_key in (remote_index or {}).get("deleted", []):
-            return None
+        return None
     path = DATASETS_DIR / server_id / f"{dataset_key}.json"
     return _normalize_dataset(_read_json(path) if path.exists() else None)
 
@@ -261,8 +258,7 @@ def _empty_migrated_store(server_id: str) -> dict:
 def get_migrated(server_id: str) -> dict:
     if is_vercel():
         remote = read_migrated(server_id)
-        if remote is not None:
-            return remote
+        return remote if remote is not None else _empty_migrated_store(server_id)
     path = MIGRATED_DIR / f"{server_id}.json"
     return _read_json(path, _empty_migrated_store(server_id))
 
@@ -344,6 +340,8 @@ def get_custom(server_id: str) -> dict:
     remote = read_custom(server_id)
     if remote is not None:
         return remote
+    if is_vercel():
+        return {}
     path = CUSTOM_DIR / f"{server_id}.json"
     return _read_json(path, {})
 
