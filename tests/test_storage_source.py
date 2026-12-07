@@ -3,9 +3,9 @@
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
-from lib import blob_custom, blob_datasets, blob_migrated, data_store
+from lib import blob_custom, blob_datasets, blob_migrated, blob_json, data_store
 from lib.storage_errors import StorageUnavailable
 from server import app
 
@@ -13,23 +13,23 @@ from server import app
 class BlobReadTests(unittest.TestCase):
     def read_operations(self):
         return [
-            (blob_custom, "_read", lambda: blob_custom.read_custom("819")),
-            (blob_datasets, "_read_json", lambda: blob_datasets.read_index("819")),
-            (blob_datasets, "_read_json", lambda: blob_datasets.read_dataset("819", "live")),
-            (blob_migrated, "_read", lambda: blob_migrated.read_migrated("819")),
+            (blob_custom, "read_json", lambda: blob_custom.read_custom("819")),
+            (blob_datasets, "read_json", lambda: blob_datasets.read_index("819")),
+            (blob_datasets, "read_json", lambda: blob_datasets.read_dataset("819", "live")),
+            (blob_migrated, "read_json", lambda: blob_migrated.read_migrated("819")),
         ]
 
     def test_sdk_api_used_by_app_still_exists(self):
         # Import the real pinned SDK, rather than mocking an API that was removed.
-        from vercel.blob import AsyncBlobClient
-        self.assertTrue(callable(AsyncBlobClient.get))
-        self.assertTrue(callable(AsyncBlobClient.put))
+        from vercel.blob import sync as blob
+        self.assertTrue(callable(blob.get_blob))
+        self.assertTrue(callable(blob.put_blob))
 
     def test_read_failures_are_not_reported_as_missing(self):
         for module, operation, read in self.read_operations():
             with self.subTest(read=read), patch.object(module, "enabled", return_value=True):
                 for error in (ImportError("SDK API removed"), PermissionError("credentials"), OSError("network")):
-                    with patch.object(module, operation, new=AsyncMock(side_effect=error)):
+                    with patch.object(module, operation, side_effect=error):
                         with self.assertRaises(StorageUnavailable):
                             read()
 
@@ -37,29 +37,41 @@ class BlobReadTests(unittest.TestCase):
         for module, operation, read in self.read_operations():
             with self.subTest(module=module.__name__), patch.object(module, "enabled", return_value=True):
                 for result in ({"live": True}, None):
-                    with patch.object(module, operation, new=AsyncMock(return_value=result)):
+                    with patch.object(module, operation, return_value=result):
                         self.assertEqual(read(), result)
 
-    def test_sdk_response_status_and_json_are_checked(self):
+    def test_sdk_response_and_missing_blob_are_distinct(self):
+        from vercel.blob import sync as blob
         payload = {"players": [{"role_id": "remote"}]}
-        for response, expected in [
-            (SimpleNamespace(status_code=200, content=json.dumps(payload).encode()), payload),
-            (None, None),
-            (SimpleNamespace(status_code=404, content=None), None),
-        ]:
-            client = AsyncMock()
-            client.get.return_value = response
-            with patch("vercel.blob.AsyncBlobClient") as constructor, patch.object(blob_datasets, "enabled", return_value=True):
-                constructor.return_value.__aenter__.return_value = client
-                self.assertEqual(blob_datasets.read_dataset("819", "live"), expected)
-                client.get.assert_awaited_once_with("cod-stat/datasets/819/live.json", access="private", use_cache=False)
-        for response in [SimpleNamespace(status_code=403, content=b"{}"), SimpleNamespace(status_code=200, content=b"invalid")]:
-            client = AsyncMock()
-            client.get.return_value = response
-            with patch("vercel.blob.AsyncBlobClient") as constructor, patch.object(blob_datasets, "enabled", return_value=True):
-                constructor.return_value.__aenter__.return_value = client
+        with patch.object(blob, "get_blob", return_value=SimpleNamespace(body=json.dumps(payload).encode())) as get:
+            self.assertEqual(blob_json.read_json("cod-stat/datasets/819/live.json"), payload)
+            get.assert_called_once_with("cod-stat/datasets/819/live.json", access="private")
+        with patch.object(blob, "get_blob", side_effect=blob.BlobNotFoundError("missing")):
+            self.assertIsNone(blob_json.read_json("missing"))
+        for effect in [PermissionError("denied"), ValueError("invalid JSON")]:
+            with patch.object(blob, "get_blob", side_effect=effect), patch.object(blob_datasets, "enabled", return_value=True):
                 with self.assertRaises(StorageUnavailable):
                     blob_datasets.read_dataset("819", "live")
+
+    def test_write_preserves_path_and_unicode_with_current_sdk(self):
+        from vercel.blob import sync as blob
+        with patch.object(blob, "put_blob") as put:
+            blob_json.write_json("cod-stat/custom/819.json", {"name": "Tiếng Việt"})
+            args, kwargs = put.call_args
+            self.assertEqual(args[0], "cod-stat/custom/819.json")
+            self.assertEqual(json.loads(args[1]), {"name": "Tiếng Việt"})
+            self.assertTrue(kwargs["allow_overwrite"])
+            self.assertFalse(kwargs["add_random_suffix"])
+            self.assertEqual(kwargs["access"], "private")
+            self.assertEqual(kwargs["cache_control_max_age"], 0)
+
+    def test_request_headers_are_available_to_oidc_and_cleared(self):
+        from vercel.headers import get_headers
+        captured = []
+        with patch("server.list_datasets", side_effect=lambda _: captured.append(get_headers()) or []):
+            app.test_client().get("/api/servers/819/datasets", headers={"x-vercel-oidc-token": "test-only"})
+        self.assertEqual(next(v for k, v in captured[0].items() if k.lower() == "x-vercel-oidc-token"), "test-only")
+        self.assertFalse(get_headers())
 
 
 class ProductionSourceTests(unittest.TestCase):

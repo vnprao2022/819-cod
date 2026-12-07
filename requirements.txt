@@ -1,5 +1,6 @@
 flask>=3.0.0
 flask-cors>=4.0.0
 openpyxl>=3.1.0
-# The Blob adapters use AsyncBlobClient, removed in newer SDK releases.
-vercel==0.5.0
+# Pin the OIDC-capable API used by lib/blob_json.py.
+vercel==0.13.4
+vercel-blob==0.6.2

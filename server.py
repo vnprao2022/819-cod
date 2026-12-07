@@ -35,6 +35,19 @@ app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
 CORS(app)
 
 
+@app.before_request
+def register_vercel_request_headers():
+    # The SDK reads the rotating OIDC credential from the current request.
+    from vercel.headers import set_headers
+    set_headers(dict(request.headers))
+
+
+@app.teardown_request
+def clear_vercel_request_headers(_error):
+    from vercel.headers import set_headers
+    set_headers(None)
+
+
 @app.errorhandler(StorageUnavailable)
 def storage_unavailable(error):
     app.logger.error("Remote storage read failed", exc_info=error)
